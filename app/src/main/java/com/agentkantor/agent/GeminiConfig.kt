@@ -172,6 +172,22 @@ object GeminiLimits {
     /** Reviewer, sesuai §4.4: satu batas untuk semua mode. */
     const val REVIEWER_MAX_OUTPUT_TOKENS: Int = 2_500
 
+    /** Perangkum mode Riset, sesuai §4.5. */
+    const val PERANGKUM_MAX_OUTPUT_TOKENS_RISET: Int = 5_000
+
+    /** Perangkum mode Coding, sesuai §4.5. */
+    const val PERANGKUM_MAX_OUTPUT_TOKENS_CODING: Int = 6_000
+
+    /** Perangkum mode Konten, sesuai §4.5. */
+    const val PERANGKUM_MAX_OUTPUT_TOKENS_KONTEN: Int = 5_000
+
+    /** Batas output Perangkum per mode (§4.5): Riset 5.000, Coding 6.000, Konten 5.000. */
+    fun maxOutputTokensForPerangkum(mode: TaskMode): Int = when (mode) {
+        TaskMode.RISET -> PERANGKUM_MAX_OUTPUT_TOKENS_RISET
+        TaskMode.CODING -> PERANGKUM_MAX_OUTPUT_TOKENS_CODING
+        TaskMode.KONTEN -> PERANGKUM_MAX_OUTPUT_TOKENS_KONTEN
+    }
+
     /**
      * Perkiraan karakter untuk target konteks input per agent (§5.3).
      * Ini perkiraan kasar (≈4 karakter per token untuk teks Indonesia/
@@ -228,4 +244,3 @@ object GeminiSafeMessages {
             "Terjadi kesalahan. Coba ulangi agent ini."
     }
 }
-
