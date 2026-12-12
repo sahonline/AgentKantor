@@ -20,9 +20,12 @@ import com.agentkantor.agent.GeminiSettingsRepository
 import com.agentkantor.agent.GeminiHttpClient
 import com.agentkantor.agent.KeystoreApiKeyStore
 import com.agentkantor.agent.OverallStatus
+import com.agentkantor.agent.PenulisAgent
+import com.agentkantor.agent.PerangkumAgent
+import com.agentkantor.agent.PerisetAgent
+import com.agentkantor.agent.ReviewerAgent
 import com.agentkantor.agent.TaskMode
 import com.agentkantor.agent.TaskRun
-import com.agentkantor.agent.UnimplementedAgent
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -92,10 +95,10 @@ class AgentKantorViewModel(context: Context) : ViewModel() {
     private val orchestrator = AgentOrchestrator(
         agents = listOf(
             CoordinatorAgent(geminiClient),
-            UnimplementedAgent(AgentId.PERISET),
-            UnimplementedAgent(AgentId.PENULIS_CODING),
-            UnimplementedAgent(AgentId.REVIEWER),
-            UnimplementedAgent(AgentId.PERANGKUM),
+            PerisetAgent(geminiClient),
+            PenulisAgent(geminiClient),
+            ReviewerAgent(geminiClient),
+            PerangkumAgent(geminiClient),
         ),
         apiKeyProvider = { apiKeyStore.getApiKey() },
     )
