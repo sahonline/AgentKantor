@@ -37,7 +37,7 @@ import kotlinx.coroutines.withTimeout
  * val agents = listOf(
  *     CoordinatorAgent(client),
  *     PerisetAgent(client),
- *     UnimplementedAgent(AgentId.PENULIS_CODING),
+ *     PenulisAgent(client),
  *     UnimplementedAgent(AgentId.REVIEWER),
  *     UnimplementedAgent(AgentId.PERANGKUM)
  * )
@@ -45,8 +45,9 @@ import kotlinx.coroutines.withTimeout
  * ```
  * Chat Akun 3 berikutnya mengganti satu [UnimplementedAgent] yang
  * tersisa dengan agent sungguhan, tanpa mengubah orchestrator ini.
- * Periset sudah diganti [PerisetAgent] di chat ini; urutan pipeline
- * dan logika orchestrator tidak diubah.
+ * Periset dan Penulis/Coding sudah diganti [PerisetAgent] dan
+ * [PenulisAgent] di chat ini; urutan pipeline dan logika
+ * orchestrator tidak diubah.
  */
 data class OrchestratorConfig(
     val timeoutPerAgentMs: Long = GeminiLimits.TIMEOUT_PER_AGENT_MS,

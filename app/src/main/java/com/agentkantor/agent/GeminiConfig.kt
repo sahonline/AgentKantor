@@ -153,6 +153,22 @@ object GeminiLimits {
         TaskMode.KONTEN -> PERISET_MAX_OUTPUT_TOKENS_KONTEN
     }
 
+    /** Penulis/Coding mode Riset, sesuai §4.3. */
+    const val PENULIS_MAX_OUTPUT_TOKENS_RISET: Int = 6_000
+
+    /** Penulis/Coding mode Coding, sesuai §4.3. */
+    const val PENULIS_MAX_OUTPUT_TOKENS_CODING: Int = 8_000
+
+    /** Penulis/Coding mode Konten, sesuai §4.3. */
+    const val PENULIS_MAX_OUTPUT_TOKENS_KONTEN: Int = 6_000
+
+    /** Batas output Penulis/Coding per mode (§4.3): Riset 6.000, Coding 8.000, Konten 6.000. */
+    fun maxOutputTokensForPenulis(mode: TaskMode): Int = when (mode) {
+        TaskMode.RISET -> PENULIS_MAX_OUTPUT_TOKENS_RISET
+        TaskMode.CODING -> PENULIS_MAX_OUTPUT_TOKENS_CODING
+        TaskMode.KONTEN -> PENULIS_MAX_OUTPUT_TOKENS_KONTEN
+    }
+
     /**
      * Perkiraan karakter untuk target konteks input per agent (§5.3).
      * Ini perkiraan kasar (≈4 karakter per token untuk teks Indonesia/
