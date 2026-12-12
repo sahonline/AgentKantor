@@ -366,7 +366,7 @@ class AgentOrchestratorTest {
             mutableListOf(GeminiCallResult.Success(text = validPerisetJson))
         )
         val coordinatorAgent = CoordinatorAgent(fake)
-        val codingCoordinatorJson = validCoordinatorJson.replace("RISET", "CODING")
+        val codingCoordinatorJson = validCoordinatorJson.replace("\"mode\": \"RISET\"", "\"mode\": \"CODING\"")
         val plan = coordinatorAgent.tryParsePlan(codingCoordinatorJson, TaskMode.CODING)
         assertNotNull(plan)
         val coordinatorResult = AgentResult(
@@ -482,7 +482,7 @@ class AgentOrchestratorTest {
             mutableListOf(GeminiCallResult.Success(text = validPenulisMarkdown))
         )
         val coordinatorAgent = CoordinatorAgent(fake)
-        val codingCoordinatorJson = validCoordinatorJson.replace("RISET", "CODING")
+        val codingCoordinatorJson = validCoordinatorJson.replace("\"mode\": \"RISET\"", "\"mode\": \"CODING\"")
         val plan = coordinatorAgent.tryParsePlan(codingCoordinatorJson, TaskMode.CODING)
         assertNotNull(plan)
         val coordinatorResult = AgentResult(
@@ -609,7 +609,7 @@ class AgentOrchestratorTest {
         val coordinatorAgent = CoordinatorAgent(
             FakeGeminiClient(mutableListOf(GeminiCallResult.Success(text = "{}")))
         )
-        val codingCoordinatorJson = validCoordinatorJson.replace("RISET", mode.name)
+        val codingCoordinatorJson = validCoordinatorJson.replace("\"mode\": \"RISET\"", "\"mode\": \"${mode.name}\"")
         val plan = coordinatorAgent.tryParsePlan(codingCoordinatorJson, mode)
         assertNotNull(plan)
         val coordinatorResult = AgentResult(
@@ -889,7 +889,7 @@ class AgentOrchestratorTest {
         val coordinatorAgent = CoordinatorAgent(
             FakeGeminiClient(mutableListOf(GeminiCallResult.Success(text = "{}")))
         )
-        val codingCoordinatorJson = validCoordinatorJson.replace("RISET", mode.name)
+        val codingCoordinatorJson = validCoordinatorJson.replace("\"mode\": \"RISET\"", "\"mode\": \"${mode.name}\"")
         val plan = coordinatorAgent.tryParsePlan(codingCoordinatorJson, mode)
         assertNotNull(plan)
         val coordinatorResult = AgentResult(
