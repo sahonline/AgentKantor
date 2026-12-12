@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Window theme only. In-app colours come from the Compose
+         Material3 pastel scheme in ui/Theme.kt. The window background
+         matches the light pastel background there so there is no
+         white/black flash before Compose draws. Final visual identity
+         is still an open decision (fitur-v1.md section 10 point 6). -->
+    <style name="Theme.AgentKantor" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#FFF8EF</item>
+        <item name="android:statusBarColor">#FFF8EF</item>
+        <item name="android:navigationBarColor">#FFF8EF</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>
