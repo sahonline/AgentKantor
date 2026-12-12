@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Tes sederhana orchestrator + Koordinator + Periset, tanpa jaringan
+ * Tes sederhana orchestrator + Koordinator + Periset + Penulis/Coding, tanpa jaringan
  * dan tanpa Android. Dijalankan Akun 5 dengan
  * `./gradlew :app:testDebugUnitTest` setelah modul `app` dan
  * dependensi coroutines + JUnit tersedia (Akun 1/Akun 5 yang
@@ -58,6 +58,16 @@ class AgentOrchestratorTest {
         }
     """.trimIndent()
 
+    private val validPenulisMarkdown = """
+        # Draf tes
+
+        Isi draf tes untuk Reviewer.
+
+        ## Cara tes
+
+        - Langkah tes
+    """.trimIndent()
+
     private class FakeGeminiClient(
         private val responses: MutableList<GeminiCallResult>
     ) : GeminiClient {
@@ -85,7 +95,7 @@ class AgentOrchestratorTest {
         val agents = listOf(
             CoordinatorAgent(client),
             PerisetAgent(client),
-            UnimplementedAgent(AgentId.PENULIS_CODING),
+            PenulisAgent(client),
             UnimplementedAgent(AgentId.REVIEWER),
             UnimplementedAgent(AgentId.PERANGKUM)
         )
@@ -98,11 +108,12 @@ class AgentOrchestratorTest {
     }
 
     @Test
-    fun coordinatorAndResearcherSucceedThenPipelineStopsAtUnimplementedWriter() = runBlocking {
+    fun coordinatorResearcherAndWriterSucceedThenPipelineStopsAtUnimplementedReviewer() = runBlocking {
         val client = FakeGeminiClient(
             mutableListOf(
                 GeminiCallResult.Success(text = validCoordinatorJson),
-                GeminiCallResult.Success(text = validPerisetJson)
+                GeminiCallResult.Success(text = validPerisetJson),
+                GeminiCallResult.Success(text = validPenulisMarkdown)
             )
         )
         val orchestrator = makeOrchestrator(client)
@@ -125,17 +136,34 @@ class AgentOrchestratorTest {
         )
         assertEquals(
             AgentStatus.GAGAL,
-            run.resultFor(AgentId.PENULIS_CODING)?.status
+            run.resultFor(AgentId.REVIEWER)?.status
         )
         assertEquals(
             AgentErrorKind.NOT_IMPLEMENTED,
-            run.resultFor(AgentId.PENULIS_CODING)?.errorKind
+            run.resultFor(AgentId.REVIEWER)?.errorKind
         )
         assertEquals(OverallStatus.GAGAL, run.statusKeseluruhan)
         // API key tidak pernah masuk output/riwayat.
         val allText = run.daftarHasilAgent.mapNotNull { it.displayText() }.joinToString(" ")
         assertFalse(allText.contains("SECRET-KEY-123"))
-        assertEquals(2, client.calls)
+        assertEquals(3, client.calls)
+
+        // Request Penulis: Markdown (bukan JSON), batas Riset 6.000,
+        // thinking sedang, brief Koordinator + rekomendasi Periset
+        // diteruskan, dan larangan klaim palsu ada.
+        val writerRequest = client.requests[2]
+        assertEquals("gemini-3.8-flash", writerRequest.modelId)
+        assertFalse(writerRequest.jsonOutput)
+        assertEquals(6_000, writerRequest.maxOutputTokens)
+        assertEquals("MEDIUM", writerRequest.thinkingLevel)
+        assertTrue(writerRequest.userText.contains("Tes judul"))
+        assertTrue(writerRequest.userText.contains("Gunakan konteks tes sebagai kerangka draf."))
+        assertTrue(writerRequest.userText.contains("Jangan mengaku sudah browsing"))
+
+        val writer = run.resultFor(AgentId.PENULIS_CODING)
+        assertEquals(AgentStatus.SELESAI, writer?.status)
+        assertEquals(validPenulisMarkdown, writer?.outputMarkdown)
+        assertNull(writer?.outputTerstruktur)
 
         // Request Periset: JSON, batas Riset 4.000, thinking sedang,
         // brief Koordinator diteruskan, dan aturan anti-karang ada.
@@ -171,16 +199,18 @@ class AgentOrchestratorTest {
             mutableListOf(
                 GeminiCallResult.Success(text = "bukan json"),
                 GeminiCallResult.Success(text = validCoordinatorJson),
-                GeminiCallResult.Success(text = validPerisetJson)
+                GeminiCallResult.Success(text = validPerisetJson),
+                GeminiCallResult.Success(text = validPenulisMarkdown)
             )
         )
         val orchestrator = makeOrchestrator(client)
         val run = orchestrator.runTask("Buat ringkasan tes", TaskMode.RISET, "gemini-3.8-flash")
 
-        assertEquals(3, client.calls)
+        assertEquals(4, client.calls)
         assertEquals(AgentStatus.SELESAI, run.resultFor(AgentId.KOORDINATOR)?.status)
         assertEquals(2, run.resultFor(AgentId.KOORDINATOR)?.jumlahPercobaan)
         assertEquals(AgentStatus.SELESAI, run.resultFor(AgentId.PERISET)?.status)
+        assertEquals(AgentStatus.SELESAI, run.resultFor(AgentId.PENULIS_CODING)?.status)
     }
 
     @Test
@@ -189,15 +219,17 @@ class AgentOrchestratorTest {
             mutableListOf(
                 GeminiCallResult.Failure(AgentErrorKind.SERVER_ERROR),
                 GeminiCallResult.Success(text = validCoordinatorJson),
-                GeminiCallResult.Success(text = validPerisetJson)
+                GeminiCallResult.Success(text = validPerisetJson),
+                GeminiCallResult.Success(text = validPenulisMarkdown)
             )
         )
         val orchestrator = makeOrchestrator(client)
         val run = orchestrator.runTask("Buat ringkasan tes", TaskMode.RISET, "gemini-3.8-flash")
 
-        assertEquals(3, client.calls)
+        assertEquals(4, client.calls)
         assertEquals(AgentStatus.SELESAI, run.resultFor(AgentId.KOORDINATOR)?.status)
         assertEquals(AgentStatus.SELESAI, run.resultFor(AgentId.PERISET)?.status)
+        assertEquals(AgentStatus.SELESAI, run.resultFor(AgentId.PENULIS_CODING)?.status)
     }
 
     @Test
@@ -206,7 +238,8 @@ class AgentOrchestratorTest {
             mutableListOf(
                 GeminiCallResult.Success(text = validCoordinatorJson),
                 GeminiCallResult.Success(text = "bukan json"),
-                GeminiCallResult.Success(text = "bukan json")
+                GeminiCallResult.Success(text = "bukan json"),
+                GeminiCallResult.Success(text = validPenulisMarkdown)
             )
         )
         val orchestrator = makeOrchestrator(client)
@@ -221,9 +254,13 @@ class AgentOrchestratorTest {
         val skipped = orchestrator.skipAgent(failed, AgentId.PERISET)
         assertEquals(AgentStatus.DILEWATI, skipped.resultFor(AgentId.PERISET)?.status)
         assertTrue(skipped.labelHasil.contains("Tanpa tahap riset"))
-        // Setelah Periset dilewati, pipeline lanjut dan berhenti di
-        // Penulis/Coding yang masih placeholder di chat ini.
-        assertEquals(AgentStatus.GAGAL, skipped.resultFor(AgentId.PENULIS_CODING)?.status)
+        // Setelah Periset dilewati, Penulis tetap jalan dari brief
+        // Koordinator, lalu pipeline berhenti di Reviewer yang masih
+        // placeholder di chat ini.
+        assertEquals(AgentStatus.SELESAI, skipped.resultFor(AgentId.PENULIS_CODING)?.status)
+        assertEquals(validPenulisMarkdown, skipped.resultFor(AgentId.PENULIS_CODING)?.outputMarkdown)
+        assertEquals(AgentStatus.GAGAL, skipped.resultFor(AgentId.REVIEWER)?.status)
+        assertEquals(4, client.calls)
     }
 
     @Test
@@ -348,5 +385,131 @@ class AgentOrchestratorTest {
         assertEquals(GeminiModels.DEFAULT_MODEL_ID, run.modelId)
         assertEquals(GeminiModels.DEFAULT_MODEL_ID, client.requests[0].modelId)
         assertEquals(AgentStatus.SELESAI, run.resultFor(AgentId.PERISET)?.status)
+    }
+
+    @Test
+    fun penulisUses8000TokensForCodingAndMarkdownNotJson() = runBlocking {
+        val fake = FakeGeminiClient(
+            mutableListOf(GeminiCallResult.Success(text = validPenulisMarkdown))
+        )
+        val coordinatorAgent = CoordinatorAgent(fake)
+        val codingCoordinatorJson = validCoordinatorJson.replace("RISET", "CODING")
+        val plan = coordinatorAgent.tryParsePlan(codingCoordinatorJson, TaskMode.CODING)
+        assertNotNull(plan)
+        val coordinatorResult = AgentResult(
+            agent = AgentId.KOORDINATOR,
+            status = AgentStatus.SELESAI,
+            outputTerstruktur = codingCoordinatorJson,
+            coordinatorPlan = plan
+        )
+        val perisetAgent = PerisetAgent(fake)
+        val research = perisetAgent.tryParseResearch(validPerisetJson)
+        assertNotNull(research)
+        val perisetResult = AgentResult(
+            agent = AgentId.PERISET,
+            status = AgentStatus.SELESAI,
+            outputTerstruktur = validPerisetJson,
+            perisetResearch = research
+        )
+        val input = AgentInput(
+            taskId = "tes-penulis-1",
+            mode = TaskMode.CODING,
+            userTask = "Buat fungsi tes",
+            language = "id",
+            modelId = "gemini-3.5-flash-lite",
+            previousResults = listOf(coordinatorResult, perisetResult)
+        )
+
+        val result = PenulisAgent(fake).run(input)
+
+        assertEquals(AgentStatus.SELESAI, result.status)
+        assertEquals(validPenulisMarkdown, result.outputMarkdown)
+        assertNull(result.outputTerstruktur)
+        // Mengurai contoh Koordinator/Periset di atas tidak memanggil
+        // API; hanya ada 1 pemanggilan Penulis.
+        assertEquals(1, fake.calls)
+        val request = fake.requests.single()
+        assertEquals("gemini-3.5-flash-lite", request.modelId)
+        assertEquals(8_000, request.maxOutputTokens)
+        assertFalse(request.jsonOutput)
+        assertEquals("MEDIUM", request.thinkingLevel)
+        assertTrue(request.userText.contains("Tes judul"))
+        assertTrue(request.userText.contains("Gunakan konteks tes sebagai kerangka draf."))
+        assertTrue(request.userText.contains("## Cara menjalankan / mengintegrasikan"))
+        assertEquals(6_000, GeminiLimits.maxOutputTokensForPenulis(TaskMode.RISET))
+        assertEquals(8_000, GeminiLimits.maxOutputTokensForPenulis(TaskMode.CODING))
+        assertEquals(6_000, GeminiLimits.maxOutputTokensForPenulis(TaskMode.KONTEN))
+    }
+
+    @Test
+    fun penulisEmptyOutputFailsWithoutGuessing() = runBlocking {
+        val fake = FakeGeminiClient(
+            mutableListOf(GeminiCallResult.Success(text = "   "))
+        )
+        val input = AgentInput(
+            taskId = "tes-penulis-2",
+            mode = TaskMode.RISET,
+            userTask = "Buat ringkasan tes",
+            language = "id",
+            modelId = "gemini-3.5-flash-lite"
+        )
+
+        val result = PenulisAgent(fake).run(input)
+
+        assertEquals(AgentStatus.GAGAL, result.status)
+        assertEquals(AgentErrorKind.OUTPUT_EMPTY, result.errorKind)
+        assertNull(result.outputMarkdown)
+        assertEquals(1, fake.calls)
+    }
+
+    @Test
+    fun penulisTruncatedFinishReasonFails() = runBlocking {
+        val fake = FakeGeminiClient(
+            mutableListOf(
+                GeminiCallResult.Success(
+                    text = "# Draf terpotong",
+                    finishReason = "MAX_TOKENS"
+                )
+            )
+        )
+        val input = AgentInput(
+            taskId = "tes-penulis-3",
+            mode = TaskMode.KONTEN,
+            userTask = "Buat draf tes",
+            language = "id",
+            modelId = "gemini-3.5-flash-lite"
+        )
+
+        val result = PenulisAgent(fake).run(input)
+
+        assertEquals(AgentStatus.GAGAL, result.status)
+        assertEquals(AgentErrorKind.OUTPUT_TRUNCATED, result.errorKind)
+        assertNull(result.outputMarkdown)
+    }
+
+    @Test
+    fun penulisWorksWhenResearcherSkipped() = runBlocking {
+        val fake = FakeGeminiClient(
+            mutableListOf(GeminiCallResult.Success(text = validPenulisMarkdown))
+        )
+        val skippedResearcher = AgentResult(
+            agent = AgentId.PERISET,
+            status = AgentStatus.DILEWATI,
+            catatan = "Dilewati oleh pengguna; hasil akhir tanpa tahap riset."
+        )
+        val input = AgentInput(
+            taskId = "tes-penulis-4",
+            mode = TaskMode.RISET,
+            userTask = "Buat ringkasan tes tanpa riset",
+            language = "id",
+            modelId = "gemini-3.5-flash-lite",
+            previousResults = listOf(skippedResearcher)
+        )
+
+        val result = PenulisAgent(fake).run(input)
+
+        assertEquals(AgentStatus.SELESAI, result.status)
+        assertEquals(validPenulisMarkdown, result.outputMarkdown)
+        assertTrue(fake.requests.single().userText.contains("Periset dilewati"))
     }
 }
