@@ -236,6 +236,94 @@ data class PerisetResearch(
     }
 }
 
+/** Putusan kesiapan Reviewer (§4.4). */
+enum class ReviewerVerdict {
+    SIAP,
+    SIAP_DENGAN_KOREKSI,
+    PERLU_PERBAIKAN_BESAR;
+
+    companion object {
+        fun fromSpec(value: String?): ReviewerVerdict? = when (value?.trim()?.uppercase()) {
+            "SIAP" -> SIAP
+            "SIAP_DENGAN_KOREKSI" -> SIAP_DENGAN_KOREKSI
+            "PERLU_PERBAIKAN_BESAR" -> PERLU_PERBAIKAN_BESAR
+            else -> null
+        }
+    }
+}
+
+/** Tingkat keparahan satu temuan Reviewer (§4.4). */
+enum class ReviewerTingkat {
+    TINGGI,
+    SEDANG,
+    RENDAH;
+
+    companion object {
+        fun fromSpec(value: String?): ReviewerTingkat? = when (value?.trim()?.uppercase()) {
+            "TINGGI" -> TINGGI
+            "SEDANG" -> SEDANG
+            "RENDAH" -> RENDAH
+            else -> null
+        }
+    }
+}
+
+/** Satu temuan Reviewer (§4.4): bagian, masalah spesifik, dan koreksi konkret. */
+data class ReviewerTemuan(
+    val tingkat: ReviewerTingkat,
+    val bagian: String,
+    val masalah: String,
+    val koreksiYangDisarankan: String
+)
+
+/**
+ * Hasil urai output JSON Reviewer (§4.4). Field minimum spesifikasi;
+ * daftar boleh kosong — temuan boleh kosong/sedikit bila verdict
+ * SIAP — tetapi [skorKesiapan] harus 0–100 dan setiap temuan yang
+ * ada harus lengkap (tingkat, bagian, masalah, koreksi).
+ * Verdict PERLU_PERBAIKAN_BESAR tanpa satu pun temuan ditolak,
+ * karena putusan itu tidak berdasar tanpa temuan yang menyebut
+ * bagian dan masalahnya.
+ */
+data class ReviewerReview(
+    val verdict: ReviewerVerdict,
+    val skorKesiapan: Int,
+    val yangSudahBaik: List<String>,
+    val temuan: List<ReviewerTemuan>,
+    val kriteriaBelumTerpenuhi: List<String>,
+    val instruksiUntukPerangkum: List<String>
+) {
+    /**
+     * Validasi hasil urai terhadap skema §4.4.
+     * Mengembalikan daftar masalah; daftar kosong berarti valid.
+     */
+    fun validationErrors(): List<String> {
+        val errors = mutableListOf<String>()
+        if (skorKesiapan < 0 || skorKesiapan > 100) {
+            errors += "skor_kesiapan di luar rentang 0-100"
+        }
+        if (yangSudahBaik.any { it.isBlank() }) {
+            errors += "yang_sudah_baik berisi entri kosong"
+        }
+        if (temuan.any {
+            it.bagian.isBlank() || it.masalah.isBlank() || it.koreksiYangDisarankan.isBlank()
+        }
+        ) {
+            errors += "temuan berisi bagian, masalah, atau koreksi_yang_disarankan yang kosong"
+        }
+        if (verdict == ReviewerVerdict.PERLU_PERBAIKAN_BESAR && temuan.isEmpty()) {
+            errors += "verdict PERLU_PERBAIKAN_BESAR harus disertai temuan"
+        }
+        if (kriteriaBelumTerpenuhi.any { it.isBlank() }) {
+            errors += "kriteria_belum_terpenuhi berisi entri kosong"
+        }
+        if (instruksiUntukPerangkum.any { it.isBlank() }) {
+            errors += "instruksi_untuk_perangkum berisi entri kosong"
+        }
+        return errors
+    }
+}
+
 /**
  * Hasil satu agent, sesuai spesifikasi §6.2.
  *
@@ -247,9 +335,13 @@ data class PerisetResearch(
  * [perisetResearch] adalah tampilan terurai dari
  * [outputTerstruktur] untuk Periset, sejajar dengan
  * [coordinatorPlan] untuk Koordinator, agar Akun 4 dan
- * Penulis/Coding tidak perlu mengurai JSON sendiri. Penambahan
- * field opsional ini tidak mengubah makna field §6.2 yang lain;
- * alasannya dicatat di laporan serah terima chat ini.
+ * Penulis/Coding tidak perlu mengurai JSON sendiri.
+ * [reviewerReview] adalah tampilan terurai yang sejajar untuk
+ * Reviewer, agar Akun 4 dan Perangkum tidak perlu mengurai JSON
+ * sendiri untuk membaca verdict, temuan, dan instruksi untuk
+ * Perangkum. Penambahan field opsional ini tidak mengubah makna
+ * field §6.2 yang lain; alasannya dicatat di laporan serah
+ * terima chat ini (Reviewer, agent ke-4).
  */
 data class AgentResult(
     val agent: AgentId,
@@ -266,7 +358,8 @@ data class AgentResult(
     val tokenOutput: Int? = null,
     val catatan: String? = null,
     val coordinatorPlan: CoordinatorPlan? = null,
-    val perisetResearch: PerisetResearch? = null
+    val perisetResearch: PerisetResearch? = null,
+    val reviewerReview: ReviewerReview? = null
 ) {
     /** Teks utama untuk diteruskan ke agent berikutnya / ditampilkan. */
     fun displayText(): String? = outputMarkdown ?: outputTerstruktur ?: outputMentah
@@ -326,3 +419,4 @@ data class TaskRun(
 
     fun isFinished(): Boolean = waktuSelesai != null
 }
+

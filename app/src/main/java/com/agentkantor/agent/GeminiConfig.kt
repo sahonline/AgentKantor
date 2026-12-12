@@ -169,6 +169,9 @@ object GeminiLimits {
         TaskMode.KONTEN -> PENULIS_MAX_OUTPUT_TOKENS_KONTEN
     }
 
+    /** Reviewer, sesuai §4.4: satu batas untuk semua mode. */
+    const val REVIEWER_MAX_OUTPUT_TOKENS: Int = 2_500
+
     /**
      * Perkiraan karakter untuk target konteks input per agent (§5.3).
      * Ini perkiraan kasar (≈4 karakter per token untuk teks Indonesia/
@@ -225,3 +228,4 @@ object GeminiSafeMessages {
             "Terjadi kesalahan. Coba ulangi agent ini."
     }
 }
+
