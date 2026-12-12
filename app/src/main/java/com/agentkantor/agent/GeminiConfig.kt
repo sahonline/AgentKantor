@@ -13,6 +13,25 @@ package com.agentkantor.agent
  * di daftar ini, bukan default, dan aplikasi tidak boleh mengganti
  * model pilihan pengguna diam-diam (§5.2).
  *
+ * Perubahan default 12 Des 2026 (keputusan terkunci Akun 1):
+ * default lama `gemini-3.8-flash` diganti ke
+ * `gemini-3.5-flash-lite` karena kuota harian pemilik akun untuk
+ * 3.8 Flash (20 request/hari, sudah habis menurut Akun 1) jauh
+ * lebih kecil daripada 3.5 Flash-Lite (500 request/hari menurut
+ * Akun 1). Angka kuota itu adalah keterangan Akun 1 tentang akun
+ * pemilik, bukan angka yang diverifikasi dari dokumentasi publik
+ * Google di chat ini — kuota dapat berbeda menurut tier/proyek.
+ * `gemini-3.8-flash` dan `gemini-3.6-flash` tetap tersedia di
+ * daftar; hanya default untuk pilihan yang belum disimpan yang
+ * pindah. Pilihan model yang sudah tersimpan valid tidak diganti
+ * diam-diam oleh perubahan default ini.
+ *
+ * Verifikasi ulang 12 Des 2026: `gemini-3.5-flash-lite` terdaftar
+ * stabil/GA (konteks 1.048.576 token, output maks. 65.536 token,
+ * mendukung thinking minimal/low/medium/high) menurut dokumentasi
+ * model Google (ai.google.dev/gemini-api/docs/models dan halaman
+ * model Gemini 3.5 Flash-Lite di docs.cloud.google.com).
+ *
  * Daftar ini harus mudah diperbarui: semua ID model hanya ada di
  * [GeminiModels], bukan tersebar di logika agent. Bila Google mengubah
  * ketersediaan model, Akun 3/Akun 5 cukup memperbarui daftar ini dan
@@ -20,7 +39,7 @@ package com.agentkantor.agent
  */
 object GeminiModels {
 
-    const val DEFAULT_MODEL_ID: String = "gemini-3.8-flash"
+    const val DEFAULT_MODEL_ID: String = "gemini-3.5-flash-lite"
 
     const val FALLBACK_MODEL_ID: String = "gemini-2.5-flash"
 
@@ -33,9 +52,9 @@ object GeminiModels {
     /** Daftar pilihan di Pengaturan, sesuai spesifikasi §5.2 dan fitur-v1 §3.3. */
     val OPTIONS: List<ModelOption> = listOf(
         ModelOption(
-            label = "Gemini 3.8 Flash — rekomendasi",
+            label = "Gemini 3.8 Flash",
             modelId = "gemini-3.8-flash",
-            description = "Pilihan utama: kemampuan agent/coding dan kecepatan kelas Flash."
+            description = "Kemampuan agent/coding dan kecepatan kelas Flash. Bukan default sejak keputusan Akun 1 12 Des 2026 karena kuota harian pemilik."
         ),
         ModelOption(
             label = "Gemini 3.6 Flash",
@@ -43,9 +62,9 @@ object GeminiModels {
             description = "Alternatif generasi sebelumnya."
         ),
         ModelOption(
-            label = "Gemini 3.5 Flash-Lite — lebih ringan",
+            label = "Gemini 3.5 Flash-Lite — default (rekomendasi)",
             modelId = "gemini-3.5-flash-lite",
-            description = "Alternatif lebih ringan/hemat."
+            description = "Default: lebih ringan/hemat dan kuota harian lebih besar menurut Akun 1."
         ),
         ModelOption(
             label = "Gemini 2.5 Flash — fallback",
@@ -58,7 +77,9 @@ object GeminiModels {
         OPTIONS.any { it.modelId == modelId }
 
     /**
-     * Level thinking untuk model Gemini 3 ke atas.
+     * Level thinking untuk model Gemini 3 ke atas, dengan level
+     * rendah (LOW) sebagai default — sama seperti perilaku lama
+     * [thinkingLevelFor] satu argumen, yang dipakai Koordinator.
      *
      * Aturan yang diverifikasi ke dokumentasi/migrasi Gemini 3:
      * `thinking_level` menggantikan `thinking_budget`; parameter
@@ -68,14 +89,31 @@ object GeminiModels {
      * Model 2.5 tidak menerima `thinking_level`; kembalikan null agar
      * konfigurasi thinking diabaikan tanpa menggagalkan tugas (§5.4).
      */
-    fun thinkingLevelFor(modelId: String): String? {
+    fun thinkingLevelFor(modelId: String): String? =
+        thinkingLevelFor(modelId, desiredLevel = "LOW")
+
+    /**
+     * Level thinking per agent, mis. "MEDIUM" (sedang) untuk Periset
+     * (§4.2). Level yang diminta dinormalisasi ke huruf besar dan
+     * hanya LOW/MEDIUM/HIGH yang diteruskan apa adanya; MINIMAL
+     * dipetakan ke LOW karena `gemini-3.8-flash` menolak MINIMAL,
+     * dan level lain yang tidak dikenal juga jatuh ke LOW agar
+     * panggilan tidak gagal karena nama level yang salah. Model
+     * yang tidak dikenal tetap mengembalikan null (jangan tebak).
+     */
+    fun thinkingLevelFor(modelId: String, desiredLevel: String): String? {
         val id = modelId.trim().lowercase()
-        return when {
-            id.startsWith("gemini-2.5") -> null
-            id.startsWith("gemini-3") || id.startsWith("gemini-4") -> "LOW"
+        if (id.startsWith("gemini-2.5")) return null
+        if (!(id.startsWith("gemini-3") || id.startsWith("gemini-4"))) {
             // Model Gemini lain yang belum dikenal: jangan tebak.
             // Kembalikan null agar panggilan tetap jalan dengan default model.
-            else -> null
+            return null
+        }
+        return when (desiredLevel.trim().uppercase()) {
+            "MEDIUM", "HIGH" -> desiredLevel.trim().uppercase()
+            // LOW dan MINIMAL (serta level tidak dikenal) memakai LOW:
+            // level terendah yang diterima gemini-3.8-flash.
+            else -> "LOW"
         }
     }
 }
@@ -98,6 +136,22 @@ object GeminiLimits {
 
     /** Koordinator, sesuai §4.1. */
     const val COORDINATOR_MAX_OUTPUT_TOKENS: Int = 1_200
+
+    /** Periset mode Riset, sesuai §4.2. */
+    const val PERISET_MAX_OUTPUT_TOKENS_RISET: Int = 4_000
+
+    /** Periset mode Coding, sesuai §4.2. */
+    const val PERISET_MAX_OUTPUT_TOKENS_CODING: Int = 3_000
+
+    /** Periset mode Konten, sesuai §4.2. */
+    const val PERISET_MAX_OUTPUT_TOKENS_KONTEN: Int = 3_000
+
+    /** Batas output Periset per mode (§4.2): Riset 4.000, Coding/Konten 3.000. */
+    fun maxOutputTokensForPeriset(mode: TaskMode): Int = when (mode) {
+        TaskMode.RISET -> PERISET_MAX_OUTPUT_TOKENS_RISET
+        TaskMode.CODING -> PERISET_MAX_OUTPUT_TOKENS_CODING
+        TaskMode.KONTEN -> PERISET_MAX_OUTPUT_TOKENS_KONTEN
+    }
 
     /**
      * Perkiraan karakter untuk target konteks input per agent (§5.3).

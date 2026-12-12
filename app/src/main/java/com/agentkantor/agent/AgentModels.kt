@@ -153,6 +153,89 @@ data class CoordinatorPlan(
     }
 }
 
+/** Jenis satu poin penting Periset (§4.2). Wajib dibedakan agar Penulis tahu mana fakta, mana asumsi, dan mana yang perlu verifikasi. */
+enum class PerisetJenisPoin {
+    FAKTA_STABIL,
+    INFORMASI_DARI_PENGGUNA,
+    ASUMSI,
+    PERLU_VERIFIKASI;
+
+    companion object {
+        fun fromSpec(value: String?): PerisetJenisPoin? = when (value?.trim()?.uppercase()) {
+            "FAKTA_STABIL" -> FAKTA_STABIL
+            "INFORMASI_DARI_PENGGUNA" -> INFORMASI_DARI_PENGGUNA
+            "ASUMSI" -> ASUMSI
+            "PERLU_VERIFIKASI" -> PERLU_VERIFIKASI
+            else -> null
+        }
+    }
+}
+
+/** Satu poin penting dari output JSON Periset (§4.2). */
+data class PerisetPoinPenting(
+    val poin: String,
+    val jenis: PerisetJenisPoin,
+    val penjelasan: String
+)
+
+/** Satu pilihan pendekatan dari output JSON Periset (§4.2). */
+data class PerisetPilihanPendekatan(
+    val nama: String,
+    val kelebihan: List<String>,
+    val kekurangan: List<String>,
+    val rekomendasi: Boolean
+)
+
+/**
+ * Hasil urai output JSON Periset (§4.2). Field minimum spesifikasi;
+ * daftar boleh kosong untuk pilihan pendekatan / risiko / hal yang
+ * belum diketahui, tetapi [poinPenting] dan [rekomendasiUntukPenulis]
+ * tidak boleh kosong, karena Periset wajib memberi konteks yang
+ * dapat langsung dipakai Penulis dan rekomendasi yang konkret.
+ */
+data class PerisetResearch(
+    val ringkasanKonteks: String,
+    val poinPenting: List<PerisetPoinPenting>,
+    val pilihanPendekatan: List<PerisetPilihanPendekatan>,
+    val risikoDanBatasan: List<String>,
+    val halYangBelumDiketahui: List<String>,
+    val rekomendasiUntukPenulis: List<String>
+) {
+    /**
+     * Validasi hasil urai terhadap skema §4.2.
+     * Mengembalikan daftar masalah; daftar kosong berarti valid.
+     */
+    fun validationErrors(): List<String> {
+        val errors = mutableListOf<String>()
+        if (ringkasanKonteks.isBlank()) errors += "ringkasan_konteks kosong"
+        if (poinPenting.isEmpty()) {
+            errors += "poin_penting kosong"
+        } else if (poinPenting.any { it.poin.isBlank() || it.penjelasan.isBlank() }) {
+            errors += "poin_penting berisi poin atau penjelasan yang kosong"
+        }
+        if (pilihanPendekatan.any {
+            it.nama.isBlank() ||
+                it.kelebihan.any { entry -> entry.isBlank() } ||
+                it.kekurangan.any { entry -> entry.isBlank() }
+        }
+        ) {
+            errors += "pilihan_pendekatan berisi nama, kelebihan, atau kekurangan yang kosong"
+        }
+        if (risikoDanBatasan.any { it.isBlank() }) {
+            errors += "risiko_dan_batasan berisi entri kosong"
+        }
+        if (halYangBelumDiketahui.any { it.isBlank() }) {
+            errors += "hal_yang_belum_diketahui berisi entri kosong"
+        }
+        if (rekomendasiUntukPenulis.isEmpty() ||
+            rekomendasiUntukPenulis.any { it.isBlank() }
+        ) {
+            errors += "rekomendasi_untuk_penulis kosong atau berisi entri kosong"
+        }
+        return errors
+    }
+}
+
 /**
  * Hasil satu agent, sesuai spesifikasi §6.2.
  *
@@ -161,6 +244,12 @@ data class CoordinatorPlan(
  * [outputTerstruktur] adalah string JSON untuk agent JSON
  * (Koordinator, Periset, Reviewer). [outputMarkdown] untuk
  * Penulis/Coding dan Perangkum.
+ * [perisetResearch] adalah tampilan terurai dari
+ * [outputTerstruktur] untuk Periset, sejajar dengan
+ * [coordinatorPlan] untuk Koordinator, agar Akun 4 dan
+ * Penulis/Coding tidak perlu mengurai JSON sendiri. Penambahan
+ * field opsional ini tidak mengubah makna field §6.2 yang lain;
+ * alasannya dicatat di laporan serah terima chat ini.
  */
 data class AgentResult(
     val agent: AgentId,
@@ -176,7 +265,8 @@ data class AgentResult(
     val tokenInput: Int? = null,
     val tokenOutput: Int? = null,
     val catatan: String? = null,
-    val coordinatorPlan: CoordinatorPlan? = null
+    val coordinatorPlan: CoordinatorPlan? = null,
+    val perisetResearch: PerisetResearch? = null
 ) {
     /** Teks utama untuk diteruskan ke agent berikutnya / ditampilkan. */
     fun displayText(): String? = outputMarkdown ?: outputTerstruktur ?: outputMentah

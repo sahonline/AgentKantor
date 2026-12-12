@@ -36,15 +36,17 @@ import kotlinx.coroutines.withTimeout
  * val client = GeminiHttpClient(apiKeyProvider = { apiKeyStore.getApiKey() })
  * val agents = listOf(
  *     CoordinatorAgent(client),
- *     UnimplementedAgent(AgentId.PERISET),
+ *     PerisetAgent(client),
  *     UnimplementedAgent(AgentId.PENULIS_CODING),
  *     UnimplementedAgent(AgentId.REVIEWER),
  *     UnimplementedAgent(AgentId.PERANGKUM)
  * )
  * val orchestrator = AgentOrchestrator(agents, apiKeyProvider = { apiKeyStore.getApiKey() })
  * ```
- * Chat Akun 3 berikutnya mengganti satu [UnimplementedAgent] dengan
- * agent sungguhan, tanpa mengubah orchestrator ini.
+ * Chat Akun 3 berikutnya mengganti satu [UnimplementedAgent] yang
+ * tersisa dengan agent sungguhan, tanpa mengubah orchestrator ini.
+ * Periset sudah diganti [PerisetAgent] di chat ini; urutan pipeline
+ * dan logika orchestrator tidak diubah.
  */
 data class OrchestratorConfig(
     val timeoutPerAgentMs: Long = GeminiLimits.TIMEOUT_PER_AGENT_MS,
